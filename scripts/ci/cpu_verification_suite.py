@@ -1010,3 +1010,167 @@ def test_patch_311_heatmap_extent_40x_no_drift():
     assert np.isclose(right, (expected_offset + 199 * 128) / ratio_x)
     assert np.isclose(bottom, (expected_offset + 99 * 128) / ratio_y)
     assert np.isclose(top, expected_offset / ratio_y)
+
+
+def test_feat_320_nextgen_foundation_models(tmp_path, monkeypatch):
+    """Verify 3.2.0 foundation model suite: virchow2, hoptimus1, uni2h, phikon_v2."""
+    import timm
+    from safetensors.torch import save_file
+    from timm.layers import SwiGLUPacked
+    import slideflow as sf
+    from slideflow.model import extractors
+    from slideflow.model.extractors.phikon_v2 import _convert_hf_dinov2_to_timm
+
+    # 1. Registry check
+    reg = extractors.list_extractors()
+    for tag in ("virchow2", "hoptimus1", "uni2h", "phikon_v2"):
+        assert tag in reg, f"Expected '{tag}' in extractor registry"
+
+    # 2. Virchow2: verify hf-hub kwargs, register-token skipping (1:5), full/cls modes, dump_config, auth error
+    class _StubVirchow2(torch.nn.Module):
+        def forward(self, x):
+            b = x.shape[0]
+            out = torch.zeros((b, 261, 1280), dtype=torch.float32, device=x.device)
+            out[:, 0, :] = 1.0        # class token
+            out[:, 1:5, :] = 999.0    # 4 register tokens (MUST be skipped!)
+            out[:, 5:, :] = 2.0       # 256 patch tokens
+            return out
+
+    v2_calls = []
+
+    def _mock_v2_create(model_name, **kwargs):
+        v2_calls.append((model_name, kwargs))
+        return _StubVirchow2()
+
+    monkeypatch.setattr(timm, "create_model", _mock_v2_create)
+    v2_full = sf.build_feature_extractor("virchow2", device="cpu")
+    assert v2_calls[-1][0] == "hf-hub:paige-ai/Virchow2"
+    assert v2_calls[-1][1]["mlp_layer"] is SwiGLUPacked
+    assert v2_calls[-1][1]["act_layer"] is torch.nn.SiLU
+    assert v2_full.num_features == 2560
+    sample = torch.randint(0, 255, (2, 3, 224, 224), dtype=torch.uint8)
+    out_full = v2_full(sample)
+    assert out_full.shape == (2, 2560)
+    assert torch.allclose(out_full[:, :1280], torch.ones((2, 1280)))
+    # Register tokens (999.0) must NOT contaminate patch mean (2.0)
+    assert torch.allclose(out_full[:, 1280:], torch.full((2, 1280), 2.0))
+    cfg_v2 = v2_full.dump_config()
+    assert cfg_v2["class"] == "slideflow.model.extractors.virchow2.Virchow2Features"
+    assert cfg_v2["kwargs"]["mode"] == "full"
+
+    v2_cls = sf.build_feature_extractor("virchow2", mode="cls", device="cpu")
+    assert v2_cls.num_features == 1280
+    out_cls = v2_cls(sample)
+    assert out_cls.shape == (2, 1280)
+    assert torch.allclose(out_cls, torch.ones((2, 1280)))
+
+    with pytest.raises(ValueError, match="Invalid Virchow2 mode"):
+        sf.build_feature_extractor("virchow2", mode="bad_mode", device="cpu")
+
+    # 3. H-optimus-1: verify hf-hub args, Bioptimus norm stats, 1536-d output, dump_config
+    class _Stub1536(torch.nn.Module):
+        def forward(self, x):
+            return torch.ones((x.shape[0], 1536), dtype=torch.float32, device=x.device)
+
+    h1_calls = []
+
+    def _mock_h1_create(model_name, **kwargs):
+        h1_calls.append((model_name, kwargs))
+        return _Stub1536()
+
+    monkeypatch.setattr(timm, "create_model", _mock_h1_create)
+    h1 = sf.build_feature_extractor("hoptimus1", device="cpu")
+    assert h1_calls[-1][0] == "hf-hub:bioptimus/H-optimus-1"
+    assert h1_calls[-1][1]["init_values"] == 1e-5
+    assert h1_calls[-1][1]["dynamic_img_size"] is False
+    assert h1.num_features == 1536
+    assert h1(sample).shape == (2, 1536)
+    norm_tf = h1.transform.transforms[-1]
+    assert np.allclose(norm_tf.mean, (0.707223, 0.578729, 0.703617))
+    assert np.allclose(norm_tf.std, (0.211883, 0.230117, 0.177517))
+    assert h1.dump_config()["class"] == "slideflow.model.extractors.hoptimus1.Hoptimus1Features"
+
+    # 4. UNI2-h: verify exact MahmoodLab timm_kwargs (reg_tokens=8, depth=24, num_heads=24, etc.)
+    uni_calls = []
+
+    def _mock_uni_create(model_name, **kwargs):
+        uni_calls.append((model_name, kwargs))
+        return _Stub1536()
+
+    monkeypatch.setattr(timm, "create_model", _mock_uni_create)
+    uni2 = sf.build_feature_extractor("uni2h", device="cpu")
+    assert uni_calls[-1][0] == "hf-hub:MahmoodLab/UNI2-h"
+    assert uni_calls[-1][1]["reg_tokens"] == 8
+    assert uni_calls[-1][1]["depth"] == 24
+    assert uni_calls[-1][1]["num_heads"] == 24
+    assert uni_calls[-1][1]["embed_dim"] == 1536
+    assert uni_calls[-1][1]["no_embed_class"] is True
+    assert uni_calls[-1][1]["dynamic_img_size"] is True
+    assert uni_calls[-1][1]["mlp_layer"] is SwiGLUPacked
+    assert uni_calls[-1][1]["act_layer"] is torch.nn.SiLU
+    assert uni2.num_features == 1536
+    assert uni2(sample).shape == (2, 1536)
+    assert uni2.dump_config()["class"] == "slideflow.model.extractors.uni2h.UNI2hFeatures"
+
+    # Verify actionable HF auth errors on gated models
+    def _fail_hf(*args, **kwargs):
+        raise OSError("401 Unauthorized")
+
+    monkeypatch.setattr(timm, "create_model", _fail_hf)
+    for gated_tag in ("virchow2", "hoptimus1", "uni2h"):
+        with pytest.raises(RuntimeError, match="huggingface-cli login"):
+            sf.build_feature_extractor(gated_tag, device="cpu")
+
+    # 5. Phikon-v2: REAL timm vit_large_patch16_224 + HF Dinov2Model safetensors conversion round-trip!
+    monkeypatch.undo()
+    phikon_base = sf.build_feature_extractor("phikon_v2", pretrained=False, device="cpu")
+    assert phikon_base.num_features == 1024
+    ref_sd = phikon_base.model.state_dict()
+
+    # Construct a Hugging Face Dinov2Model-formatted state dict matching owkin/phikon-v2/model.safetensors
+    hf_sd = {
+        "embeddings.cls_token": ref_sd["cls_token"].clone(),
+        "embeddings.mask_token": torch.zeros((1, 1024), dtype=torch.float32),
+        "embeddings.position_embeddings": ref_sd["pos_embed"].clone(),
+        "embeddings.patch_embeddings.projection.weight": ref_sd["patch_embed.proj.weight"].clone(),
+        "embeddings.patch_embeddings.projection.bias": ref_sd["patch_embed.proj.bias"].clone(),
+        "layernorm.weight": ref_sd["norm.weight"].clone(),
+        "layernorm.bias": ref_sd["norm.bias"].clone(),
+    }
+    for i in range(24):
+        p = f"encoder.layer.{i}"
+        t = f"blocks.{i}"
+        q_w, k_w, v_w = ref_sd[f"{t}.attn.qkv.weight"].chunk(3, dim=0)
+        q_b, k_b, v_b = ref_sd[f"{t}.attn.qkv.bias"].chunk(3, dim=0)
+        hf_sd[f"{p}.norm1.weight"] = ref_sd[f"{t}.norm1.weight"].clone()
+        hf_sd[f"{p}.norm1.bias"] = ref_sd[f"{t}.norm1.bias"].clone()
+        hf_sd[f"{p}.norm2.weight"] = ref_sd[f"{t}.norm2.weight"].clone()
+        hf_sd[f"{p}.norm2.bias"] = ref_sd[f"{t}.norm2.bias"].clone()
+        hf_sd[f"{p}.attention.attention.query.weight"] = q_w.contiguous()
+        hf_sd[f"{p}.attention.attention.key.weight"] = k_w.contiguous()
+        hf_sd[f"{p}.attention.attention.value.weight"] = v_w.contiguous()
+        hf_sd[f"{p}.attention.attention.query.bias"] = q_b.contiguous()
+        hf_sd[f"{p}.attention.attention.key.bias"] = k_b.contiguous()
+        hf_sd[f"{p}.attention.attention.value.bias"] = v_b.contiguous()
+        hf_sd[f"{p}.attention.output.dense.weight"] = ref_sd[f"{t}.attn.proj.weight"].clone()
+        hf_sd[f"{p}.attention.output.dense.bias"] = ref_sd[f"{t}.attn.proj.bias"].clone()
+        hf_sd[f"{p}.layer_scale1.lambda1"] = ref_sd[f"{t}.ls1.gamma"].clone()
+        hf_sd[f"{p}.layer_scale2.lambda1"] = ref_sd[f"{t}.ls2.gamma"].clone()
+        hf_sd[f"{p}.mlp.fc1.weight"] = ref_sd[f"{t}.mlp.fc1.weight"].clone()
+        hf_sd[f"{p}.mlp.fc1.bias"] = ref_sd[f"{t}.mlp.fc1.bias"].clone()
+        hf_sd[f"{p}.mlp.fc2.weight"] = ref_sd[f"{t}.mlp.fc2.weight"].clone()
+        hf_sd[f"{p}.mlp.fc2.bias"] = ref_sd[f"{t}.mlp.fc2.bias"].clone()
+
+    converted = _convert_hf_dinov2_to_timm(hf_sd)
+    assert set(converted.keys()) == set(ref_sd.keys())
+
+    ckpt_file = str(tmp_path / "phikon_v2_hf.safetensors")
+    save_file(hf_sd, ckpt_file)
+    phikon_loaded = sf.build_feature_extractor("phikon_v2", weights=ckpt_file, device="cpu")
+    with torch.no_grad():
+        out_ref = phikon_base(sample)
+        out_loaded = phikon_loaded(sample)
+    assert out_loaded.shape == (2, 1024)
+    assert torch.isfinite(out_loaded).all().item()
+    assert torch.allclose(out_ref, out_loaded, atol=1e-5)
+    assert phikon_loaded.dump_config()["class"] == "slideflow.model.extractors.phikon_v2.PhikonV2Features"
