@@ -269,3 +269,69 @@ def test_optional_pr_features_on_gpu_when_available(gpu_project_env):
             num_workers=0,
         )
         assert dual_res.num_features == 1024
+
+
+def test_gpu_320_nextgen_foundation_models(gpu_project_env):
+    """Verify 3.2.0 pathology foundation models on NVIDIA H100 CUDA.
+
+    - Live open-weights download + H100 FP16 inference + feature-bag generation
+      for ``owkin/phikon-v2`` (1024-d, zero ``transformers`` dependency).
+    - Full real ``timm`` architecture construction & CUDA forward pass for
+      ``virchow2`` (2560-d & 1280-d), ``hoptimus1`` (1536-d), and ``uni2h`` (1536-d).
+    """
+    from slideflow.model import extractors
+
+    avail = extractors.list_extractors()
+    for tag in ("virchow2", "hoptimus1", "uni2h", "phikon_v2"):
+        assert tag in avail
+
+    tiles = torch.randint(30, 230, (2, 3, 224, 224), dtype=torch.uint8, device="cuda")
+
+    # 1. Live pretrained owkin/phikon-v2 download & H100 inference + dataset bags!
+    phikon = sf.build_feature_extractor("phikon_v2", resize=True, device="cuda")
+    assert phikon.num_features == 1024
+    with torch.no_grad():
+        phikon_out = phikon(tiles)
+    assert phikon_out.shape == (2, 1024)
+    assert torch.isfinite(phikon_out).all().item()
+    assert phikon_out.abs().sum().item() > 0
+
+    phikon_bags_dir = join(gpu_project_env["root"], "bags_phikon_v2")
+    gpu_project_env["dataset"].generate_feature_bags(
+        phikon, outdir=phikon_bags_dir, batch_size=8
+    )
+    pt_files = [f for f in os.listdir(phikon_bags_dir) if f.endswith(".pt")]
+    assert len(pt_files) == 6
+    sample_bag = torch.load(join(phikon_bags_dir, pt_files[0]))
+    assert sample_bag.shape[1] == 1024 and torch.isfinite(sample_bag).all().item()
+    del phikon
+    torch.cuda.empty_cache()
+
+    # 2. Full real timm CUDA forward passes for Virchow2, UNI2-h, and H-optimus-1
+    v2_full = sf.build_feature_extractor("virchow2", pretrained=False, device="cuda")
+    with torch.no_grad():
+        out_v2_full = v2_full(tiles)
+    assert out_v2_full.shape == (2, 2560) and torch.isfinite(out_v2_full).all().item()
+    del v2_full
+    torch.cuda.empty_cache()
+
+    v2_cls = sf.build_feature_extractor("virchow2", mode="cls", pretrained=False, device="cuda")
+    with torch.no_grad():
+        out_v2_cls = v2_cls(tiles)
+    assert out_v2_cls.shape == (2, 1280) and torch.isfinite(out_v2_cls).all().item()
+    del v2_cls
+    torch.cuda.empty_cache()
+
+    uni2 = sf.build_feature_extractor("uni2h", pretrained=False, device="cuda")
+    with torch.no_grad():
+        out_uni2 = uni2(tiles)
+    assert out_uni2.shape == (2, 1536) and torch.isfinite(out_uni2).all().item()
+    del uni2
+    torch.cuda.empty_cache()
+
+    h1 = sf.build_feature_extractor("hoptimus1", pretrained=False, device="cuda")
+    with torch.no_grad():
+        out_h1 = h1(tiles)
+    assert out_h1.shape == (2, 1536) and torch.isfinite(out_h1).all().item()
+    del h1
+    torch.cuda.empty_cache()

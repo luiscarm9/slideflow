@@ -44,6 +44,54 @@ Slideflow includes several pathology-specific feature extractors, also referred 
       - Paige
       - ``slideflow``
       - `Paper <http://arxiv.org/pdf/2309.07778v5>`__
+    * - **Virchow2**
+      - DINOv2 (reg4)
+      - 3.1M
+      - 224
+      - 2560 / 1280
+      - Paige / Microsoft
+      - ``slideflow``
+      - `Paper <https://arxiv.org/abs/2408.00738>`__
+    * - **H-optimus-0**
+      - DINOv2
+      - 500K
+      - 224
+      - 1536
+      - Bioptimus
+      - ``slideflow``
+      - `Model <https://huggingface.co/bioptimus/H-optimus-0>`__
+    * - **H-optimus-1**
+      - DINOv2 (reg4)
+      - 1M+
+      - 224
+      - 1536
+      - Bioptimus
+      - ``slideflow``
+      - `Model <https://huggingface.co/bioptimus/H-optimus-1>`__
+    * - **UNI2-h**
+      - DINOv2 (reg8)
+      - 350K+
+      - 224
+      - 1536
+      - Mahmood Lab
+      - ``slideflow``
+      - `Model <https://huggingface.co/MahmoodLab/UNI2-h>`__
+    * - **Phikon-v2**
+      - DINOv2
+      - 58K
+      - 224
+      - 1024
+      - Owkin
+      - ``slideflow``
+      - `Paper <https://arxiv.org/abs/2409.09173>`__
+    * - **DinoBloom**
+      - DINOv2
+      - Hematology
+      - 224
+      - 384–1536
+      - Marr Lab
+      - ``slideflow``
+      - `Paper <https://arxiv.org/abs/2404.05022>`__
     * - **CTransPath**
       - SRCL
       - 32K

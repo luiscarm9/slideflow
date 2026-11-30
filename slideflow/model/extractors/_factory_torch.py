@@ -31,6 +31,11 @@ def hoptimus0(**kwargs):
     return Hoptimus0Features(**kwargs)
 
 @register_torch
+def hoptimus1(**kwargs):
+    from .hoptimus1 import Hoptimus1Features
+    return Hoptimus1Features(**kwargs)
+
+@register_torch
 def dinobloom(**kwargs):
     from .dinobloom import DinoBloomFeatures
     return DinoBloomFeatures(**kwargs)
@@ -39,6 +44,21 @@ def dinobloom(**kwargs):
 def virchow(weights=None, **kwargs):
     from .virchow import VirchowFeatures
     return VirchowFeatures(weights=weights, **kwargs)
+
+@register_torch
+def virchow2(weights=None, **kwargs):
+    from .virchow2 import Virchow2Features
+    return Virchow2Features(weights=weights, **kwargs)
+
+@register_torch
+def uni2h(weights=None, **kwargs):
+    from .uni2h import UNI2hFeatures
+    return UNI2hFeatures(weights=weights, **kwargs)
+
+@register_torch
+def phikon_v2(weights=None, **kwargs):
+    from .phikon_v2 import PhikonV2Features
+    return PhikonV2Features(weights=weights, **kwargs)
 
 @register_torch
 def vit(**kwargs):
