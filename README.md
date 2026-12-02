@@ -1,12 +1,19 @@
 <div align="center">
   <img src="https://github.com/user-attachments/assets/53d5c1f8-8fbc-4e0f-bd62-db16797492b0" alt="slideflow logo">
 
+  [![Fork Release](https://img.shields.io/github/v/release/luiscarm9/slideflow?label=fork%20release&color=blue)](https://github.com/luiscarm9/slideflow/releases/latest)
+  [![Slideflow CI](https://img.shields.io/github/actions/workflow/status/luiscarm9/slideflow/ci.yml?branch=master&label=Slideflow%20CI&logo=githubactions&logoColor=white)](https://github.com/luiscarm9/slideflow/actions/workflows/ci.yml)
+  [![PR Governance](https://img.shields.io/github/actions/workflow/status/luiscarm9/slideflow/pr-governance.yml?event=pull_request&label=PR%20Governance&logo=github&logoColor=white)](https://github.com/luiscarm9/slideflow/actions/workflows/pr-governance.yml)
+  [![NHR@FAU Helma H100](https://img.shields.io/badge/NHR%40FAU%20Helma-NVIDIA%20H100%20Verified-76B900?logo=nvidia&logoColor=white)](scripts/hpc/gpu_verification_suite.py)
+  <br>
+  [![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-3776AB?logo=python&logoColor=white)](pyproject.toml)
+  [![PyTorch](https://img.shields.io/badge/PyTorch-2.x%20%7C%20CUDA%2012.x-EE4C2C?logo=pytorch&logoColor=white)](https://pytorch.org/)
+  [![License](https://img.shields.io/github/license/luiscarm9/slideflow?color=green)](LICENSE)
+  [![Last Commit](https://img.shields.io/github/last-commit/luiscarm9/slideflow/master)](https://github.com/luiscarm9/slideflow/commits/master)
   [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.5703792.svg)](https://doi.org/10.5281/zenodo.5703792)
-  [![Slideflow CI](https://github.com/luiscarm9/slideflow/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/luiscarm9/slideflow/actions/workflows/ci.yml)
-  [![PR Governance](https://github.com/luiscarm9/slideflow/actions/workflows/pr-governance.yml/badge.svg?branch=master)](https://github.com/luiscarm9/slideflow/actions/workflows/pr-governance.yml)
-  [![PyPI version](https://badge.fury.io/py/slideflow.svg)](https://badge.fury.io/py/slideflow)
+  [![Upstream PyPI](https://img.shields.io/pypi/v/slideflow?label=upstream%20PyPI&color=informational)](https://pypi.org/project/slideflow/)
 
-  [ArXiv](https://arxiv.org/abs/2304.04142) | [Docs](https://slideflow.dev) | [Slideflow Studio](https://slideflow.dev/studio/) | [PR Audit Ledger](docs/pr-audits/README.md) | [Cite](#reference)
+  [Releases](https://github.com/luiscarm9/slideflow/releases) | [ArXiv](https://arxiv.org/abs/2304.04142) | [Docs](https://slideflow.dev) | [Slideflow Studio](https://slideflow.dev/studio/) | [PR Audit Ledger](docs/pr-audits/README.md) | [Cite](#reference)
 
   ______________________________________________________________________
 
